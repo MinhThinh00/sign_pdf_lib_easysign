@@ -11,7 +11,10 @@ import org.bouncycastle.cms.jcajce.JcaSignerInfoGeneratorBuilder;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.operator.DefaultSignatureAlgorithmIdentifierFinder;
+import org.bouncycastle.operator.DefaultDigestAlgorithmIdentifierFinder;
 import org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder;
+import org.bouncycastle.asn1.ess.ESSCertIDv2;
+import org.bouncycastle.asn1.ess.SigningCertificateV2;
 
 import vn.easysign.pdf.api.TSAClient;
 
@@ -46,7 +49,6 @@ public class CmsSignatureBuilder {
         buildCMS(documentHash, chain, dummySigner, signDate);
 
         byte[] authAttrs = capturedAttrs.toByteArray();
-        // Trả về RAW Authenticated Attributes để hệ thống ngoài tự hash + ký (tránh hash 2 lần làm hỏng chữ ký)
         return authAttrs;
     }
 
@@ -113,13 +115,26 @@ public class CmsSignatureBuilder {
         
         CMSSignedDataGenerator gen = new CMSSignedDataGenerator();
         
-        // Cố định SigningTime và MessageDigest
+        // Cố định SigningTime, MessageDigest, và SigningCertificateV2
         CMSAttributeTableGenerator attrGen = new DefaultSignedAttributeTableGenerator() {
             @Override
             protected Hashtable createStandardAttributeTable(Map parameters) {
                 Hashtable table = super.createStandardAttributeTable(parameters);
                 table.put(CMSAttributes.signingTime, new Attribute(CMSAttributes.signingTime, new DERSet(new Time(signDate))));
                 table.put(CMSAttributes.messageDigest, new Attribute(CMSAttributes.messageDigest, new DERSet(new DEROctetString(documentHash))));
+                
+                try {
+                    AlgorithmIdentifier hashAlgId = new DefaultDigestAlgorithmIdentifierFinder().find("SHA-256");
+                    byte[] certHash = MessageDigest.getInstance("SHA-256").digest(signCert.getEncoded());
+                    ESSCertIDv2 certId = new ESSCertIDv2(hashAlgId, certHash);
+                    SigningCertificateV2 sigCertV2 = new SigningCertificateV2(new ESSCertIDv2[]{certId});
+                    
+                    Attribute certAttr = new Attribute(org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers.id_aa_signingCertificateV2, new DERSet(sigCertV2));
+                    table.put(org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers.id_aa_signingCertificateV2, certAttr);
+                } catch (Exception e) {
+                    throw new RuntimeException("Failed to generate SigningCertificateV2", e);
+                }
+                
                 return table;
             }
         };

@@ -1,36 +1,36 @@
 package vn.easysign.pdf.core;
 
+import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.interactive.digitalsignature.ExternalSigningSupport;
 import org.apache.pdfbox.pdmodel.interactive.digitalsignature.PDSignature;
 import org.apache.pdfbox.pdmodel.interactive.digitalsignature.SignatureOptions;
-import org.apache.pdfbox.pdmodel.interactive.digitalsignature.ExternalSigningSupport;
-import org.apache.pdfbox.io.IOUtils;
 import vn.easysign.pdf.api.PdfSignData;
+import vn.easysign.pdf.api.PdfSignOptions;
 import vn.easysign.pdf.api.TSAClient;
 import vn.easysign.pdf.crypto.CmsSignatureBuilder;
+import vn.easysign.pdf.graphics.SignatureAppearanceBuilder;
 
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.cert.Certificate;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.Base64;
 import java.util.UUID;
 
 public class PdfBoxSignLib {
     
-    public PdfSignData createHash(InputStream pdfInputStream, String hashAlg, Certificate[] chain, TSAClient tsaClient) throws Exception {
-        // Dùng byte array thay vì file để hỗ trợ incremental save tốt nhất khi ký nhiều lần
+    public PdfSignData createHash(InputStream pdfInputStream, String hashAlg, Certificate[] chain, TSAClient tsaClient, PdfSignOptions options) throws Exception {
         byte[] inputBytes = IOUtils.toByteArray(pdfInputStream);
         
         try (PDDocument document = PDDocument.load(inputBytes)) {
+            
+            
              
             PDSignature signature = new PDSignature();
             signature.setFilter(PDSignature.FILTER_ADOBE_PPKLITE);
-            signature.setSubFilter(PDSignature.SUBFILTER_ADBE_PKCS7_DETACHED);
+            signature.setSubFilter(org.apache.pdfbox.cos.COSName.getPDFName("ETSI.CAdES.detached"));
             
-            // Random tên field để ký nhiều lần không bị trùng
             String sigName = "Signature_" + UUID.randomUUID().toString().substring(0,8);
             signature.setName(sigName); 
             
@@ -45,24 +45,22 @@ public class PdfBoxSignLib {
                 reservedSize += tsaClient.getTokenSizeEstimate();
             }
             signatureOptions.setPreferredSignatureSize(reservedSize * 2);
+            
+            SignatureAppearanceBuilder.buildAppearance(document, signatureOptions, options, sigName, reservedSize);
+
             document.addSignature(signature, signatureOptions);
 
-            // Ghi ra file tạm trên ổ cứng (chống tràn RAM khi file PDF dung lượng lớn)
             java.io.File tempFile = java.io.File.createTempFile("easysign_tmp_", ".pdf");
             
             try (java.io.FileOutputStream tempOut = new java.io.FileOutputStream(tempFile)) {
                 ExternalSigningSupport externalSigning = document.saveIncrementalForExternalSigning(tempOut);
                 
-                // Băm dữ liệu file PDF
                 byte[] documentBytes = IOUtils.toByteArray(externalSigning.getContent());
                 java.security.MessageDigest md = java.security.MessageDigest.getInstance(hashAlg);
                 byte[] documentHash = md.digest(documentBytes);
 
-                // Tạo Hash của Authenticated Attributes để gửi đi HSM
                 byte[] hashToSign = CmsSignatureBuilder.getAuthenticatedAttributesHash(documentHash, chain, hashAlg, signDate);
 
-                // BẮT BUỘC: gọi setSignature bằng chữ ký rỗng (dummy) để PDFBox xả toàn bộ dữ liệu ra file tạm trên đĩa.
-                // Nếu không gọi, file temp sẽ bị rỗng (0 bytes). Mảng byte khi chuyển sang Hex sẽ tốn length * 2 bytes, vừa khít gap size.
                 byte[] dummySig = new byte[reservedSize];
                 externalSigning.setSignature(dummySig);
 
@@ -79,7 +77,6 @@ public class PdfBoxSignLib {
     }
 
     public void insertSignature(PdfSignData signData, byte[] rawSignature, Certificate[] chain, String hashAlg, OutputStream finalOut, TSAClient tsaClient) throws Exception {
-        // Bọc Raw RSA Signature vào khối CMS PKCS#7
         byte[] cmsSignature = CmsSignatureBuilder.buildCMSSignature(signData.getDocumentHash(), rawSignature, chain, hashAlg, signData.getSignDate(), tsaClient);
 
         int[] byteRange;
@@ -97,7 +94,6 @@ public class PdfBoxSignLib {
                 }
             }
             if(sig == null) {
-                // Thử lấy chữ ký cuối cùng nếu không tìm thấy bằng tên
                 if(doc.getSignatureDictionaries().size() > 0) {
                     sig = doc.getSignatureDictionaries().get(doc.getSignatureDictionaries().size() - 1);
                 } else {
@@ -126,18 +122,16 @@ public class PdfBoxSignLib {
         injectedSignature[0] = '<';
         System.arraycopy(hexBytes, 0, injectedSignature, 1, hexBytes.length);
         for(int i = hexBytes.length + 1; i < gapSize - 1; i++) {
-            injectedSignature[i] = '0'; // Padding bằng ký tự 0
+            injectedSignature[i] = '0';
         }
         injectedSignature[gapSize - 1] = '>';
 
-        // Đọc bytes từ file tạm và ghi ra finalOut
         try (java.io.FileInputStream tempIn = new java.io.FileInputStream(tempFile)) {
             byte[] tempBytes = IOUtils.toByteArray(tempIn);
             finalOut.write(tempBytes, 0, gapStart);
             finalOut.write(injectedSignature);
             finalOut.write(tempBytes, gapEnd, tempBytes.length - gapEnd);
         } finally {
-            // Dùng xong file tạm phải xóa luôn
             signData.cleanup();
         }
     }

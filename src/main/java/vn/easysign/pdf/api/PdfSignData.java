@@ -4,8 +4,8 @@ import java.util.Date;
 
 public class PdfSignData {
     private String tempFilePath;
-    private byte[] hashToSign; // Hash of authenticated attributes (gửi đi ký)
-    private byte[] documentHash; // Hash của file PDF (cần lưu lại để build CMS)
+    private byte[] hashToSign;
+    private byte[] documentHash;
     private Date signDate;
     private String signatureFieldName;
 

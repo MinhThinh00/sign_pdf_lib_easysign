@@ -12,9 +12,9 @@ public class EasyPdfSigner {
      * BƯỚC 1: Tạo file tạm và tính Hash của dữ liệu cần ký.
      * Hỗ trợ ký nhiều lần (append mode) nếu file đã có chữ ký.
      */
-    public PdfSignData createHash(InputStream pdfInputStream, String hashAlgorithm, Certificate[] chain, TSAClient tsaClient) throws Exception {
+    public PdfSignData createHash(InputStream pdfInputStream, String hashAlgorithm, Certificate[] chain, TSAClient tsaClient, PdfSignOptions options) throws Exception {
         PdfBoxSignLib signer = new PdfBoxSignLib();
-        return signer.createHash(pdfInputStream, hashAlgorithm, chain, tsaClient);
+        return signer.createHash(pdfInputStream, hashAlgorithm, chain, tsaClient, options);
     }
     
     /**
