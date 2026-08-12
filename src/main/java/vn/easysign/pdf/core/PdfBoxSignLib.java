@@ -1,5 +1,11 @@
 package vn.easysign.pdf.core;
 
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.security.cert.Certificate;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.UUID;
 import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.interactive.digitalsignature.ExternalSigningSupport;
@@ -11,30 +17,20 @@ import vn.easysign.pdf.api.TSAClient;
 import vn.easysign.pdf.crypto.CmsSignatureBuilder;
 import vn.easysign.pdf.graphics.SignatureAppearanceBuilder;
 
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.security.cert.Certificate;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.UUID;
-
 public class PdfBoxSignLib {
-    
+
     public PdfSignData createHash(InputStream pdfInputStream, String hashAlg, Certificate[] chain, TSAClient tsaClient, PdfSignOptions options) throws Exception {
         byte[] inputBytes = IOUtils.toByteArray(pdfInputStream);
-        
+
         try (PDDocument document = PDDocument.load(inputBytes)) {
-            
-            
-             
             PDSignature signature = new PDSignature();
             signature.setFilter(PDSignature.FILTER_ADOBE_PPKLITE);
             signature.setSubFilter(org.apache.pdfbox.cos.COSName.getPDFName("ETSI.CAdES.detached"));
-            
-            String sigName = "Signature_" + UUID.randomUUID().toString().substring(0,8);
-            signature.setName(sigName); 
-            
-            Date signDate = new Date();
+
+            String sigName = "Signature_" + UUID.randomUUID().toString().substring(0, 8);
+            signature.setName(sigName);
+
+            Date signDate = (options != null && options.getSignDate() != null) ? options.getSignDate() : new Date();
             Calendar cal = Calendar.getInstance();
             cal.setTime(signDate);
             signature.setSignDate(cal);
@@ -45,16 +41,16 @@ public class PdfBoxSignLib {
                 reservedSize += tsaClient.getTokenSizeEstimate();
             }
             signatureOptions.setPreferredSignatureSize(reservedSize * 2);
-            
+
             SignatureAppearanceBuilder.buildAppearance(document, signatureOptions, options, sigName, reservedSize);
 
             document.addSignature(signature, signatureOptions);
 
             java.io.File tempFile = java.io.File.createTempFile("easysign_tmp_", ".pdf");
-            
+
             try (java.io.FileOutputStream tempOut = new java.io.FileOutputStream(tempFile)) {
                 ExternalSigningSupport externalSigning = document.saveIncrementalForExternalSigning(tempOut);
-                
+
                 byte[] documentBytes = IOUtils.toByteArray(externalSigning.getContent());
                 java.security.MessageDigest md = java.security.MessageDigest.getInstance(hashAlg);
                 byte[] documentHash = md.digest(documentBytes);
@@ -70,7 +66,7 @@ public class PdfBoxSignLib {
                 data.setHashToSign(hashToSign);
                 data.setSignDate(signDate);
                 data.setSignatureFieldName(sigName);
-                
+
                 return data;
             }
         }
@@ -84,17 +80,17 @@ public class PdfBoxSignLib {
         if (!tempFile.exists()) {
             throw new RuntimeException("Không tìm thấy file tạm: " + tempFile.getAbsolutePath());
         }
-        
+
         try (PDDocument doc = PDDocument.load(tempFile)) {
             PDSignature sig = null;
             for (PDSignature s : doc.getSignatureDictionaries()) {
-                if (signData.getSignatureFieldName().equals(s.getName())) {
+                if (signData.getSignatureFieldName() != null && signData.getSignatureFieldName().equals(s.getName())) {
                     sig = s;
                     break;
                 }
             }
-            if(sig == null) {
-                if(doc.getSignatureDictionaries().size() > 0) {
+            if (sig == null) {
+                if (doc.getSignatureDictionaries().size() > 0) {
                     sig = doc.getSignatureDictionaries().get(doc.getSignatureDictionaries().size() - 1);
                 } else {
                     throw new RuntimeException("Không tìm thấy Signature Dictionary trong file tạm");
@@ -113,15 +109,15 @@ public class PdfBoxSignLib {
 
         String hexCms = bytesToHex(cmsSignature);
         byte[] hexBytes = hexCms.getBytes("UTF-8");
-        
-        if(hexBytes.length + 2 > gapSize) {
+
+        if (hexBytes.length + 2 > gapSize) {
             throw new RuntimeException("Kích thước chữ ký (" + hexBytes.length + ") quá lớn so với khoảng trống (" + gapSize + ")");
         }
 
         byte[] injectedSignature = new byte[gapSize];
         injectedSignature[0] = '<';
         System.arraycopy(hexBytes, 0, injectedSignature, 1, hexBytes.length);
-        for(int i = hexBytes.length + 1; i < gapSize - 1; i++) {
+        for (int i = hexBytes.length + 1; i < gapSize - 1; i++) {
             injectedSignature[i] = '0';
         }
         injectedSignature[gapSize - 1] = '>';
@@ -135,8 +131,9 @@ public class PdfBoxSignLib {
             signData.cleanup();
         }
     }
-    
+
     private static final char[] HEX_ARRAY = "0123456789ABCDEF".toCharArray();
+
     public static String bytesToHex(byte[] bytes) {
         char[] hexChars = new char[bytes.length * 2];
         for (int j = 0; j < bytes.length; j++) {

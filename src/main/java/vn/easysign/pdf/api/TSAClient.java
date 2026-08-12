@@ -8,13 +8,13 @@ public interface TSAClient {
      * Thông thường khoảng 4096 (4KB) hoặc hơn tùy TSA.
      */
     int getTokenSizeEstimate();
-    
+
     /**
      * MessageDigest dùng để băm chữ ký trước khi gửi đi TSA.
      * Thông thường TSA sử dụng SHA-256.
      */
     MessageDigest getMessageDigest() throws Exception;
-    
+
     /**
      * Gọi tới server TSA để lấy TimeStampToken.
      * @param imprint byte array là mã băm của chữ ký cần đóng dấu thời gian.

@@ -1,13 +1,13 @@
 package vn.easysign.pdf.api;
 
-import vn.easysign.pdf.core.PdfBoxSignLib;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.cert.Certificate;
 import java.util.Base64;
+import vn.easysign.pdf.core.PdfBoxSignLib;
 
 public class EasyPdfSigner {
-    
+
     /**
      * BƯỚC 1: Tạo file tạm và tính Hash của dữ liệu cần ký.
      * Hỗ trợ ký nhiều lần (append mode) nếu file đã có chữ ký.
@@ -16,7 +16,7 @@ public class EasyPdfSigner {
         PdfBoxSignLib signer = new PdfBoxSignLib();
         return signer.createHash(pdfInputStream, hashAlgorithm, chain, tsaClient, options);
     }
-    
+
     /**
      * BƯỚC 3: Nhận chữ ký (Raw RSA Signature base64) từ HSM, bọc thành PKCS#7 CMS và nhét vào file PDF tạm.
      */

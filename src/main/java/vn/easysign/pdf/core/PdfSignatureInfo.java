@@ -4,6 +4,7 @@ import java.security.cert.Certificate;
 import java.util.Calendar;
 
 public class PdfSignatureInfo {
+
     private String signatureName;
     private Certificate[] signCertificateChain;
     private boolean isIntegrityAndAuthenticity;

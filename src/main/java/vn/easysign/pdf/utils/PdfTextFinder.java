@@ -1,12 +1,11 @@
 package vn.easysign.pdf.utils;
 
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
-import org.apache.pdfbox.text.TextPosition;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 
 public class PdfTextFinder extends PDFTextStripper {
 
@@ -34,22 +33,38 @@ public class PdfTextFinder extends PDFTextStripper {
         for (TextPosition text : textPositions) {
             String c = text.getUnicode();
             if (c != null) {
-                currentLine.append(c);
-                linePositions.add(text);
+                // Chuẩn hoá unicode để đồng nhất (VD: ă ắ ằ -> NFC)
+                c = java.text.Normalizer.normalize(c, java.text.Normalizer.Form.NFC);
+                for (int i = 0; i < c.length(); i++) {
+                    currentLine.append(c.charAt(i));
+                    linePositions.add(text);
+                }
             }
+        }
+    }
+
+    @Override
+    protected void writeWordSeparator() throws IOException {
+        currentLine.append(getWordSeparator());
+        if (!linePositions.isEmpty()) {
+            linePositions.add(linePositions.get(linePositions.size() - 1));
         }
     }
 
     @Override
     protected void writeLineSeparator() throws IOException {
         String lineStr = currentLine.toString();
+        // Ignore case for searching
+        String lowerLine = lineStr.toLowerCase();
+        String lowerSearch = java.text.Normalizer.normalize(searchText, java.text.Normalizer.Form.NFC).toLowerCase();
+
         int startIndex = 0;
         int index;
-        
-        while ((index = lineStr.indexOf(searchText, startIndex)) != -1) {
+
+        while ((index = lowerLine.indexOf(lowerSearch, startIndex)) != -1) {
             TextPosition startPos = linePositions.get(index);
-            TextPosition endPos = linePositions.get(index + searchText.length() - 1);
-            
+            TextPosition endPos = linePositions.get(index + lowerSearch.length() - 1);
+
             TextLocation loc = new TextLocation();
             loc.setPageNumber(this.getCurrentPageNo());
             loc.setX1((int) startPos.getX());
@@ -59,18 +74,19 @@ public class PdfTextFinder extends PDFTextStripper {
             loc.setHeight((int) startPos.getHeight());
             loc.setPageWidth((int) startPos.getPageWidth());
             loc.setPageHeight((int) startPos.getPageHeight());
-            
+
             foundLocations.add(loc);
-            
-            startIndex = index + searchText.length();
+
+            startIndex = index + lowerSearch.length();
         }
-        
+
         currentLine.setLength(0);
         linePositions.clear();
         super.writeLineSeparator();
     }
 
     public static class TextLocation {
+
         private int x1;
         private int y1;
         private int x2;
@@ -80,21 +96,68 @@ public class PdfTextFinder extends PDFTextStripper {
         private int pageHeight;
         private int pageNumber;
 
-        public int getX1() { return x1; }
-        public void setX1(int x1) { this.x1 = x1; }
-        public int getY1() { return y1; }
-        public void setY1(int y1) { this.y1 = y1; }
-        public int getX2() { return x2; }
-        public void setX2(int x2) { this.x2 = x2; }
-        public int getY2() { return y2; }
-        public void setY2(int y2) { this.y2 = y2; }
-        public int getHeight() { return height; }
-        public void setHeight(int height) { this.height = height; }
-        public int getPageWidth() { return pageWidth; }
-        public void setPageWidth(int pageWidth) { this.pageWidth = pageWidth; }
-        public int getPageHeight() { return pageHeight; }
-        public void setPageHeight(int pageHeight) { this.pageHeight = pageHeight; }
-        public int getPageNumber() { return pageNumber; }
-        public void setPageNumber(int pageNumber) { this.pageNumber = pageNumber; }
+        public int getX1() {
+            return x1;
+        }
+
+        public void setX1(int x1) {
+            this.x1 = x1;
+        }
+
+        public int getY1() {
+            return y1;
+        }
+
+        public void setY1(int y1) {
+            this.y1 = y1;
+        }
+
+        public int getX2() {
+            return x2;
+        }
+
+        public void setX2(int x2) {
+            this.x2 = x2;
+        }
+
+        public int getY2() {
+            return y2;
+        }
+
+        public void setY2(int y2) {
+            this.y2 = y2;
+        }
+
+        public int getHeight() {
+            return height;
+        }
+
+        public void setHeight(int height) {
+            this.height = height;
+        }
+
+        public int getPageWidth() {
+            return pageWidth;
+        }
+
+        public void setPageWidth(int pageWidth) {
+            this.pageWidth = pageWidth;
+        }
+
+        public int getPageHeight() {
+            return pageHeight;
+        }
+
+        public void setPageHeight(int pageHeight) {
+            this.pageHeight = pageHeight;
+        }
+
+        public int getPageNumber() {
+            return pageNumber;
+        }
+
+        public void setPageNumber(int pageNumber) {
+            this.pageNumber = pageNumber;
+        }
     }
 }
